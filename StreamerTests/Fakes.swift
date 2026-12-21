@@ -78,3 +78,11 @@ struct SeededGenerator: RandomNumberGenerator {
         return z ^ (z >> 31)
     }
 }
+
+extension Track {
+    static func fixture(id: String, title: String = "Fixture") -> Track {
+        Track(id: id, fileName: "\(id).mp3", mimeType: "audio/mpeg", size: 100,
+              title: title, artist: nil, trackNumber: nil, duration: nil,
+              hasArtwork: false, metadataLoaded: false)
+    }
+}
