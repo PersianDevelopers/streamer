@@ -43,6 +43,25 @@ final class KeyBox: @unchecked Sendable {
     init(_ value: String) { self.value = value }
 }
 
+final class FakeDriveFetcher: DriveFetching, @unchecked Sendable {
+    private let folders: [String: DriveFile]
+    private let children: [String: [DriveFile]]
+
+    init(folders: [String: DriveFile], children: [String: [DriveFile]]) {
+        self.folders = folders
+        self.children = children
+    }
+
+    func folder(id: String, resourceKey: String?) async throws -> DriveFile {
+        guard let file = folders[id] else { throw DriveError.folderNotAccessible }
+        return file
+    }
+
+    func children(of folderID: String, resourceKey: String?) async throws -> [DriveFile] {
+        children[folderID] ?? []
+    }
+}
+
 /// Deterministic SplitMix64 for seeded shuffle tests.
 struct SeededGenerator: RandomNumberGenerator {
     private var state: UInt64
