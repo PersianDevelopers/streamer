@@ -2,9 +2,12 @@ import SwiftUI
 
 @main
 struct StreamerApp: App {
+    @State private var model = AppModel.shared
+
     var body: some Scene {
         WindowGroup {
-            Text("Streamer")
+            RootView()
+                .environment(model)
         }
     }
 }
