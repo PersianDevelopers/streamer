@@ -14,11 +14,11 @@ final class PlayerController: NSObject {
     private(set) var isBuffering = false
     private(set) var elapsed: TimeInterval = 0
     private(set) var duration: TimeInterval?
-    private(set) var artwork: UIImage?          // set by Task 8
+    private(set) var artwork: UIImage?
     var bannerMessage: String?                  // UI shows + clears
 
     var currentTrack: Track? { queue?.current }
-    var onTrackChange: ((Track) -> Void)?       // metadata loading (Task 8), state saving (Task 15)
+    var onTrackChange: ((Track) -> Void)?       // metadata loading, state saving
 
     private let resolver: TrackURLResolver
     private let player = AVQueuePlayer()
@@ -264,6 +264,13 @@ final class PlayerController: NSObject {
     private func updateNowPlaying() {
         nowPlaying.update(track: currentTrack, playlistName: playlistName, elapsed: elapsed,
                           duration: duration, isPlaying: isPlaying, artwork: artwork)
+    }
+
+    /// Sets the Now Playing artwork (published by `MetadataLoader`).
+    func setArtwork(_ image: UIImage) {
+        guard image != artwork else { return }
+        artwork = image
+        updateNowPlaying()
     }
 
     private func notifyTrackChange() {
