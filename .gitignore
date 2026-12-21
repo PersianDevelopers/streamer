@@ -1,0 +1,5 @@
+Config/Signing.xcconfig
+*.xcodeproj/
+DerivedData/
+.DS_Store
+xcuserdata/
