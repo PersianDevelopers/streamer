@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// The playlist grid: one card per Drive folder that holds music.
+/// The connected folder's contents: its subfolders as playlist cards, then
+/// the songs that sit directly in it.
 struct LibraryView: View {
     @Environment(AppModel.self) private var model
 
@@ -15,11 +16,13 @@ struct LibraryView: View {
     @ViewBuilder
     private var content: some View {
         let library = model.library.library
-        if let library, library.playlists.isEmpty {
+        let folders = library?.playlists.filter { !$0.isRoot } ?? []
+        let rootSongs = library?.playlists.first(where: \.isRoot)
+        if library != nil, folders.isEmpty, rootSongs?.tracks.isEmpty ?? true {
             ScrollView {
                 ContentUnavailableView(
                     "No Music Yet", systemImage: "music.note.list",
-                    description: Text("Add MP3 files to folders inside your Drive music folder, then pull to refresh."))
+                    description: Text("Add MP3 files or folders of MP3s to your Drive music folder, then pull to refresh."))
                     .padding(.top, 80)
             }
             .refreshable { await model.library.refresh() }
@@ -27,29 +30,102 @@ struct LibraryView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     if let library {
-                        Text("\(library.rootName) · \(countLabel(library.playlists.count, "Playlist"))")
+                        Text(subtitle(library.rootName, folders: folders.count,
+                                      songs: rootSongs?.tracks.count ?? 0))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
-                    LazyVGrid(columns: columns, spacing: 20) {
-                        if let library {
-                            ForEach(library.playlists) { playlist in
-                                NavigationLink(value: playlist.id) {
-                                    PlaylistCard(playlist: playlist)
+                    if library == nil || !folders.isEmpty {
+                        LazyVGrid(columns: columns, spacing: 20) {
+                            if library != nil {
+                                ForEach(folders) { playlist in
+                                    NavigationLink(value: playlist.id) {
+                                        PlaylistCard(playlist: playlist)
+                                    }
+                                    .buttonStyle(.plain)
                                 }
-                                .buttonStyle(.plain)
-                            }
-                        } else {
-                            ForEach(0..<6, id: \.self) { _ in
-                                PlaylistCard(playlist: .placeholder)
-                                    .redacted(reason: .placeholder)
+                            } else {
+                                ForEach(0..<6, id: \.self) { _ in
+                                    PlaylistCard(playlist: .placeholder)
+                                        .redacted(reason: .placeholder)
+                                }
                             }
                         }
+                    }
+                    if let rootSongs, !rootSongs.tracks.isEmpty {
+                        SongsSection(playlist: rootSongs, showsHeading: !folders.isEmpty)
                     }
                 }
                 .padding(16)
             }
             .refreshable { await model.library.refresh() }
+        }
+    }
+
+    /// "Mp3 · 3 Playlists · 2 Songs", leaving out whichever is zero.
+    private func subtitle(_ name: String, folders: Int, songs: Int) -> String {
+        var parts = [name]
+        if folders > 0 { parts.append(countLabel(folders, "Playlist")) }
+        if songs > 0 { parts.append(countLabel(songs, "Song")) }
+        return parts.joined(separator: " · ")
+    }
+}
+
+/// Songs that sit directly in the connected folder, with Play / Shuffle.
+private struct SongsSection: View {
+    let playlist: Playlist
+    let showsHeading: Bool
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let player = model.player
+        VStack(alignment: .leading, spacing: 12) {
+            if showsHeading {
+                Text("Songs")
+                    .font(.title2.bold())
+                    .padding(.top, 8)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            HStack(spacing: 12) {
+                Button {
+                    player.play(playlist: playlist, startAt: 0, shuffle: false)
+                } label: {
+                    Label("Play", systemImage: "play.fill").frame(maxWidth: .infinity)
+                }
+                Button {
+                    player.play(playlist: playlist, startAt: 0, shuffle: true)
+                } label: {
+                    Label("Shuffle", systemImage: "shuffle").frame(maxWidth: .infinity)
+                }
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+
+            LazyVStack(spacing: 0) {
+                ForEach(playlist.tracks) { track in
+                    let isCurrent = player.playlistID == playlist.id && player.currentTrack?.id == track.id
+                    Button {
+                        player.play(track: track, in: playlist)
+                    } label: {
+                        TrackRow(track: track, isCurrent: isCurrent, isPlaying: isCurrent && player.isPlaying,
+                                 isDownloaded: model.downloads.isDownloaded(track.id))
+                            .padding(.vertical, 6)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Plays this song")
+                    .contextMenu {
+                        if player.currentTrack != nil {
+                            Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") {
+                                player.playNext(track)
+                            }
+                        }
+                    }
+                    if track.id != playlist.tracks.last?.id {
+                        Divider().padding(.leading, 60)
+                    }
+                }
+            }
         }
     }
 }

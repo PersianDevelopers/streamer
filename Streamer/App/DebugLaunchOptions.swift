@@ -56,9 +56,17 @@ struct DebugLaunchOptions {
                                size: 4_000_000, title: title, artist: artists[(i + p) % artists.count],
                                trackNumber: i + 1, duration: 30, hasArtwork: false, metadataLoaded: true)
                      },
-                     isRoot: p == 0)
+                     isRoot: false)
         }
-        return Library(rootFolderID: "demo-root", rootName: "Demo Music", playlists: playlists, scannedAt: .now)
+        // Songs sitting directly in the connected folder.
+        let loose = ["Open Road", "First Light"].enumerated().map { i, title in
+            Track(id: "demo-root-\(i)", fileName: "\(title).mp3", mimeType: "audio/mpeg", size: 4_000_000,
+                  title: title, artist: artists[i], trackNumber: nil, duration: 30,
+                  hasArtwork: false, metadataLoaded: true)
+        }
+        let root = Playlist(id: "demo-root", name: "Demo Music", tracks: loose, isRoot: true)
+        return Library(rootFolderID: "demo-root", rootName: "Demo Music",
+                       playlists: [root] + playlists, scannedAt: .now)
     }
 
     /// A 30-second silent WAV so demo tracks "play" without any network.

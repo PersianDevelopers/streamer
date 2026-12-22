@@ -32,7 +32,7 @@ struct SettingsView: View {
             }
 
             Section("Library") {
-                LabeledContent("Playlists", value: "\(library.library?.playlists.count ?? 0)")
+                LabeledContent("Playlists", value: "\(library.library?.playlists.filter { !$0.isRoot }.count ?? 0)")
                 LabeledContent("Songs", value: "\(library.library?.allTracks.count ?? 0)")
                 Button {
                     Task { await library.refresh() }

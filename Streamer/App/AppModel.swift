@@ -140,7 +140,7 @@ final class AppModel {
 
     #if DEBUG
     private func applyDebugScreen(_ screen: DebugLaunchOptions.Screen?) {
-        guard let screen, let first = library.library?.playlists.first else { return }
+        guard let screen, let first = library.library?.playlists.first(where: { !$0.isRoot }) else { return }
         switch screen {
         case .onboarding, .library: break
         case .playlist: libraryPath = [first.id]
