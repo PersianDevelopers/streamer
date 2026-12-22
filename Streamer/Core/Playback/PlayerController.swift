@@ -95,6 +95,11 @@ final class PlayerController: NSObject {
     }
 
     func resume() {
+        // Songs are only fetched once the user presses Play.
+        if player.items().isEmpty, queue?.current != nil {
+            load(startPlaying: true)
+            return
+        }
         activateSession()
         player.play()
         isPlaying = true
@@ -127,6 +132,12 @@ final class PlayerController: NSObject {
     }
 
     func seek(to seconds: TimeInterval) {
+        guard !player.items().isEmpty else {
+            pendingSeek = seconds   // applied when playback starts
+            elapsed = seconds
+            updateNowPlaying()
+            return
+        }
         let time = CMTime(seconds: seconds, preferredTimescale: 600)
         player.seek(to: time)
         elapsed = seconds
@@ -171,8 +182,8 @@ final class PlayerController: NSObject {
         self.playlistName = playlistName
         isPlaying = false
         elapsed = position
+        pendingSeek = position > 0 ? position : nil
         load(startPlaying: false)
-        seek(to: position)
         updateNowPlaying()
     }
 
@@ -230,19 +241,31 @@ final class PlayerController: NSObject {
         load(startPlaying: true)
     }
 
+    /// Puts the queue's current track (and the next, preloaded) into the
+    /// player. When not starting playback nothing is fetched: the items are
+    /// created on the next Play, so a paused or restored app stays offline.
     private func load(startPlaying: Bool) {
         player.pause()
         for item in player.items() { remove(item) }
+        activeItem = nil
         guard let current = queue?.current else { return }
-        activeItem = appendItem(for: current)
-        if let next = queue?.peekNext() { appendItem(for: next) }
         if startPlaying {
+            activeItem = appendItem(for: current)
+            if let next = queue?.peekNext() { appendItem(for: next) }
+            if let pendingSeek {
+                player.seek(to: CMTime(seconds: pendingSeek, preferredTimescale: 600))
+                elapsed = pendingSeek
+                self.pendingSeek = nil
+            }
             resume()
         } else {
-            updateProgress(player.currentTime())
+            if pendingSeek == nil { elapsed = 0 }
+            duration = current.duration
         }
         notifyTrackChange()
     }
+
+    private var pendingSeek: TimeInterval?
 
     /// Rebuilds items after a queue mutation; keeps the current item when the
     /// current track didn't change, then appends a fresh preloaded next item.
@@ -383,10 +406,12 @@ final class PlayerController: NSObject {
             next()
         case .stop:
             bannerMessage = cause?.userMessage ?? "Playback stopped: several songs couldn't be loaded."
-            remove(item)
-            guard isCurrent else { return }
+            // Drop every item and stay quiet until the user presses Play;
+            // re-preparing the song here would ask Drive again in a loop.
             isPlaying = false
-            load(startPlaying: false)
+            if isCurrent { pendingSeek = elapsed > 0 ? elapsed : nil }
+            for queued in player.items() { remove(queued) }
+            activeItem = nil
             updateNowPlaying()
         }
     }

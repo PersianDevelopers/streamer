@@ -173,10 +173,10 @@ final class AppModel {
         var track = track
         // A failed read (offline, Drive refused) leaves the track unloaded so
         // the next play tries again.
-        // Reuse the asset the player is already streaming, so reading tags
-        // doesn't download the start of the file a second time.
-        let asset = player.asset(for: track.id) ?? resolver.makeAsset(for: track)
-        guard let metadata = await metadataLoader.load(asset: asset) else { return }
+        // Only read tags from the asset the player is already streaming: no
+        // second download, and nothing is fetched while playback is stopped.
+        guard let asset = player.asset(for: track.id),
+              let metadata = await metadataLoader.load(asset: asset) else { return }
         do {
             if let title = metadata.title?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty {
                 track.title = title
