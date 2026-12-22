@@ -1,13 +1,13 @@
 import SwiftUI
 
-/// Pastes a Google Drive folder link and connects. `changeKeyAction` lets the
-/// user hop back to the key form when the stored key turns out to be invalid.
+/// Pastes a Google Drive folder link and connects. `signInAction` goes back
+/// to sign-in when Google no longer accepts it.
 struct FolderFormView: View {
     @Environment(AppModel.self) private var model
-    private let changeKeyAction: () -> Void
+    private let signInAction: () -> Void
 
-    init(changeKeyAction: @escaping () -> Void) {
-        self.changeKeyAction = changeKeyAction
+    init(signInAction: @escaping () -> Void) {
+        self.signInAction = signInAction
     }
 
     @State private var text = ""
@@ -52,24 +52,23 @@ struct FolderFormView: View {
                 Section {
                     Text(errorMessage)
                         .foregroundStyle(.red)
-                    if connectError == .invalidAPIKey {
-                        Button("Change API Key", action: changeKeyAction)
+                    if connectError == .signInExpired {
+                        Button("Sign In Again", action: signInAction)
                     }
                 }
             }
 
             Section {
                 step(1, "Open Google Drive", "Use the Drive app or drive.google.com and find the folder with your music.")
-                step(2, "Share the folder", "Tap ⋯ next to the folder, then Share › Manage Access. On a computer, right-click it and choose Share.")
-                step(3, "Allow anyone with the link", "Under General Access, choose \u{201C}Anyone with the link\u{201D} as Viewer.")
-                step(4, "Copy the link", "Tap Copy Link, then come back and tap Paste above.")
+                step(2, "Copy the folder's link", "Tap ⋯ next to the folder, then Share › Copy Link. On a computer, right-click it and choose Share › Copy link.")
+                step(3, "Paste it here", "Come back and tap Paste above. The folder can stay private.")
                 Link(destination: URL(string: "https://drive.google.com")!) {
                     Label("Open Google Drive", systemImage: "arrow.up.forward.app")
                 }
             } header: {
                 Text("How to Get the Link")
             } footer: {
-                Text("Anyone with the link can listen to these songs, but can't change or delete them.")
+                Text("Streamer opens the folder with your Google account, so it doesn't need to be shared.")
             }
         }
         .textInputAutocapitalization(.never)
@@ -125,7 +124,7 @@ struct FolderFormView: View {
 
 #Preview("FolderFormView") {
     NavigationStack {
-        FolderFormView(changeKeyAction: {})
+        FolderFormView(signInAction: {})
     }
     .environment(AppModel.shared)
 }

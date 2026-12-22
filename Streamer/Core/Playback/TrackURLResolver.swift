@@ -11,20 +11,16 @@ struct PlaybackSource: Equatable {
 /// Turns a `Track` into a playable `AVURLAsset`, preferring a downloaded file
 /// over the Drive API media URL.
 struct TrackURLResolver {
-    private let auth: @Sendable () -> DriveAuth
-    private let bundleID: String
+    private let token: @Sendable () -> String?
     private let localURL: @Sendable (String) -> URL?
 
-    init(auth: @escaping @Sendable () -> DriveAuth, bundleID: String,
+    /// `token` is the current access token (no network: AVPlayer items are
+    /// built synchronously). A stale one gets a 401, the player's failure
+    /// check renews the sign-in, and the retry plays.
+    init(token: @escaping @Sendable () -> String?,
          localURL: @escaping @Sendable (String) -> URL?) {
-        self.auth = auth
-        self.bundleID = bundleID
+        self.token = token
         self.localURL = localURL
-    }
-
-    init(apiKey: @escaping @Sendable () -> String, bundleID: String,
-         localURL: @escaping @Sendable (String) -> URL?) {
-        self.init(auth: { .apiKey(apiKey()) }, bundleID: bundleID, localURL: localURL)
     }
 
     /// Local download when present, otherwise the Drive API media source.
@@ -37,9 +33,8 @@ struct TrackURLResolver {
 
     /// Always the API media source (used by downloads).
     func remoteSource(for track: Track) -> PlaybackSource {
-        let auth = auth()
-        return PlaybackSource(url: DriveURLs.media(fileID: track.id, auth: auth),
-                              headers: auth.headers(bundleID: bundleID))
+        PlaybackSource(url: DriveURLs.media(fileID: track.id),
+                       headers: DriveURLs.headers(token: token()))
     }
 
     func makeAsset(for track: Track) -> AVURLAsset {

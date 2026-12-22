@@ -9,7 +9,6 @@ import UIKit
 final class AppModel {
     static let shared = AppModel()
 
-    let apiKey: APIKeyStore
     let account: GoogleAccount
     let library: LibraryStore
     let player: PlayerController
@@ -27,7 +26,7 @@ final class AppModel {
 
     var needsOnboarding: Bool {
         if library.isDemo { return false }
-        return !(apiKey.hasKey || account.isSignedIn) || library.link == nil
+        return !account.isSignedIn || library.link == nil
     }
 
     /// Dismisses Now Playing and shows a playlist on the Library tab.
@@ -49,40 +48,30 @@ final class AppModel {
         #if DEBUG
         let debug = DebugLaunchOptions.current
         if debug.resetState { DebugLaunchOptions.wipeState(keys: keychain) }
-        if let key = debug.apiKey, keychain.string(for: "driveAPIKey") == nil {
-            try? keychain.set(key, for: "driveAPIKey")
-        }
         #endif
-        let apiKey = APIKeyStore(store: keychain)
+        // Older versions stored a Drive API key; it's no longer used.
+        try? keychain.delete("driveAPIKey")
         let account = GoogleAccount(store: keychain, oauth: GoogleOAuth(http: URLSessionHTTPClient()))
-        // Signed in: requests carry the account's token. Otherwise the API key.
-        let auth: @Sendable () -> DriveAuth = {
-            if let token = account.accessToken() { return .bearer(token) }
-            return .apiKey(apiKey.current())
-        }
 
         let downloads = DownloadManager(
             directory: Self.downloadsDirectory,
             request: { track in
-                let credentials = auth()
-                var request = URLRequest(url: DriveURLs.media(fileID: track.id, auth: credentials))
-                credentials.headers(bundleID: appBundleID).forEach { request.setValue($1, forHTTPHeaderField: $0) }
+                var request = URLRequest(url: DriveURLs.media(fileID: track.id))
+                DriveURLs.headers(token: account.accessToken()).forEach { request.setValue($1, forHTTPHeaderField: $0) }
                 return request
             },
             fetch: Self.downloadToTemporaryFile)
         let artwork = ArtworkCache(directory: Self.artworkDirectory)
 
-        let resolver = TrackURLResolver(auth: auth, bundleID: appBundleID,
+        let resolver = TrackURLResolver(token: { account.accessToken() },
                                         localURL: { Self.localURL(for: $0, downloads: downloads) })
-        let drive = DriveClient(auth: auth, bundleID: appBundleID,
-                                http: URLSessionHTTPClient())
+        let drive = DriveClient(token: { await account.freshToken() }, http: URLSessionHTTPClient())
         let library = LibraryStore(scan: LibraryScanner(drive: drive).scan,
                                    fileURL: Self.libraryFileURL,
                                    defaults: .standard)
 
         let player = PlayerController(resolver: resolver)
 
-        self.apiKey = apiKey
         self.account = account
         self.library = library
         self.player = player

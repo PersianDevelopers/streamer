@@ -9,8 +9,6 @@ struct GoogleSignInView: View {
 
     /// Called after a successful sign-in.
     var onSignedIn: () -> Void = {}
-    /// Shown in onboarding: the API-key-only route.
-    var useAPIKeyAction: (() -> Void)?
 
     @State private var clientID = ""
     @State private var isWorking = false
@@ -29,7 +27,7 @@ struct GoogleSignInView: View {
                         Task { await account.signOut() }
                     }
                 } footer: {
-                    Text("Songs stream as your Google account, so Google doesn't treat them as anonymous downloads.")
+                    Text("Streamer reads your music folder with read-only access. It can't change or delete anything in your Drive.")
                 }
             } else {
                 Section {
@@ -72,7 +70,7 @@ struct GoogleSignInView: View {
                 }
 
                 Section("How to Get a Client ID") {
-                    step(1, "Open Google Cloud", "Use the project that has your Drive API key, then go to Google Auth Platform.")
+                    step(1, "Open Google Cloud", "In a project with the Google Drive API turned on, go to Google Auth Platform.")
                     step(2, "Set up the consent screen", "Choose External, add your email as a test user, then Publish App.")
                     step(3, "Create an iOS client", "Under Clients, create an iOS client with bundle ID \(appBundleID).")
                     step(4, "Copy the client ID", "Paste it above, then sign in.")
@@ -81,13 +79,6 @@ struct GoogleSignInView: View {
                     }
                 }
 
-                if let useAPIKeyAction {
-                    Section {
-                        Button("Use an API Key Instead", action: useAPIKeyAction)
-                    } footer: {
-                        Text("Without sign-in, the folder must be shared publicly and Google may limit downloads.")
-                    }
-                }
             }
         }
         .textInputAutocapitalization(.never)

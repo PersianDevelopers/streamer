@@ -16,16 +16,10 @@ struct SettingsView: View {
                 NavigationLink {
                     GoogleSignInView()
                 } label: {
-                    LabeledContent("Google Account",
-                                   value: model.account.isSignedIn ? "Signed In" : "Not Signed In")
-                }
-                NavigationLink {
-                    APIKeySettingsView()
-                } label: {
-                    LabeledContent("API Key") {
+                    LabeledContent("Google Account") {
                         HStack(spacing: 6) {
                             connectionBadge
-                            Text(maskedKey).monospaced(model.apiKey.hasKey)
+                            Text(model.account.isSignedIn ? "Signed In" : "Not Signed In")
                         }
                     }
                 }
@@ -34,7 +28,7 @@ struct SettingsView: View {
             } header: {
                 Text("Google Drive")
             } footer: {
-                Text("Anyone with the folder link can access these files.")
+                Text("Streamer reads this folder with your Google account and can't change anything in it.")
             }
 
             Section("Library") {
@@ -89,17 +83,11 @@ struct SettingsView: View {
         }
     }
 
-    private var maskedKey: String {
-        let key = model.apiKey.apiKey
-        guard key.count > 8 else { return key.isEmpty ? "Not Set" : "••••" }
-        return "\(key.prefix(4))••••\(key.suffix(4))"
-    }
-
     @ViewBuilder
     private var connectionBadge: some View {
-        if !model.apiKey.hasKey {
+        if !model.account.isSignedIn {
             EmptyView()
-        } else if model.library.lastDriveError == .invalidAPIKey {
+        } else if model.library.lastDriveError == .signInExpired {
             Image(systemName: "xmark.octagon.fill")
                 .foregroundStyle(.red)
                 .accessibilityLabel("Invalid")
@@ -115,52 +103,6 @@ struct SettingsView: View {
         let version = info?["CFBundleShortVersionString"] as? String ?? "1.0"
         let build = info?["CFBundleVersion"] as? String ?? "1"
         return "\(version) (\(build))"
-    }
-}
-
-/// Change, test or remove the API key.
-private struct APIKeySettingsView: View {
-    @Environment(AppModel.self) private var model
-    @State private var testResult: String?
-    @State private var isTesting = false
-    @State private var confirmRemove = false
-
-    var body: some View {
-        APIKeyFormView(confirmTitle: "Save", onSaved: { Task { await test() } }) {
-            Section {
-                Button {
-                    Task { await test() }
-                } label: {
-                    HStack {
-                        Text("Test Connection")
-                        Spacer()
-                        if isTesting { ProgressView() }
-                    }
-                }
-                .disabled(isTesting || !model.apiKey.hasKey)
-            } footer: {
-                if let testResult { Text(testResult) }
-            }
-            Section {
-                Button("Remove API Key", role: .destructive) { confirmRemove = true }
-                    .disabled(!model.apiKey.hasKey)
-            }
-        }
-        .confirmationDialog("Remove the API key? Music will stop loading until you add a new one.",
-                            isPresented: $confirmRemove, titleVisibility: .visible) {
-            Button("Remove API Key", role: .destructive) { try? model.apiKey.remove() }
-        }
-    }
-
-    private func test() async {
-        isTesting = true
-        defer { isTesting = false }
-        await model.library.refresh()
-        if let error = model.library.lastDriveError {
-            testResult = error.userMessage
-        } else {
-            testResult = "Connected to Google Drive."
-        }
     }
 }
 

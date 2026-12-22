@@ -101,37 +101,16 @@ struct GoogleOAuthTests {
     }
 }
 
-struct DriveAuthTests {
-    @Test func signedInRequestsUseBearerAndNoKey() async throws {
-        let http = FakeHTTPClient([(200, #"{"files":[]}"#)])
-        _ = try await DriveClient(auth: { .bearer("AT") }, bundleID: "b", http: http, sleep: { _ in })
-            .children(of: "F", resourceKey: nil)
-        let request = http.requests[0]
-        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer AT")
-        let names = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems?.map(\.name) ?? []
-        #expect(!names.contains("key"), "query: \(names)")
-    }
-
-    @Test func expiredTokenIsReported() async {
-        let http = FakeHTTPClient([(401, #"{"error":{"code":401}}"#)])
-        await #expect(throws: DriveError.signInExpired) {
-            _ = try await DriveClient(auth: { .bearer("AT") }, bundleID: "b", http: http, sleep: { _ in })
-                .children(of: "F", resourceKey: nil)
-        }
-    }
-
-    @Test func noCredentialsAtAllIsInvalidKey() async {
-        let http = FakeHTTPClient([])
-        await #expect(throws: DriveError.invalidAPIKey) {
-            _ = try await DriveClient(auth: { .none }, bundleID: "b", http: http, sleep: { _ in })
-                .children(of: "F", resourceKey: nil)
-        }
-    }
-
-    @Test func streamingSourceCarriesBearerHeader() {
-        let resolver = TrackURLResolver(auth: { .bearer("AT") }, bundleID: "com.x", localURL: { _ in nil })
+struct SignedInRequestTests {
+    @Test func streamingSourceCarriesBearerHeaderAndNoKey() {
+        let resolver = TrackURLResolver(token: { "AT" }, localURL: { _ in nil })
         let source = resolver.source(for: Track.fixture(id: "F1"))
-        #expect(source.headers["Authorization"] == "Bearer AT")
+        #expect(source.headers == ["Authorization": "Bearer AT"])
         #expect(source.url.absoluteString == "https://www.googleapis.com/drive/v3/files/F1?alt=media&supportsAllDrives=true")
+    }
+
+    @Test func noTokenYetSendsNoAuthorization() {
+        let source = TrackURLResolver(token: { nil }, localURL: { _ in nil }).source(for: Track.fixture(id: "F1"))
+        #expect(source.headers.isEmpty)
     }
 }

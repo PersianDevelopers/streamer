@@ -3,10 +3,9 @@ import Foundation
 
 /// DEBUG-only launch switches for simulator checks without taps
 /// (see "Simulator Guide 5A" in the plan):
-///   -demoLibrary YES   built-in fixture library, no network, no API key
+///   -demoLibrary YES   built-in fixture library, no network, no sign-in
 ///   -openScreen <s>    onboarding | library | playlist | nowPlaying | upNext | search | settings
-///   -resetState YES    wipe key, caches, downloads and defaults before launch
-///   env STREAMER_API_KEY   saved to the Keychain when no key is stored
+///   -resetState YES    wipe sign-in, caches, downloads and defaults before launch
 struct DebugLaunchOptions {
     enum Screen: String {
         case onboarding, library, playlist, nowPlaying, upNext, search, settings
@@ -15,7 +14,6 @@ struct DebugLaunchOptions {
     let demoLibrary: Bool
     let openScreen: Screen?
     let resetState: Bool
-    let apiKey: String?
 
     static let current = DebugLaunchOptions(arguments: UserDefaults.standard,
                                             environment: ProcessInfo.processInfo.environment)
@@ -24,8 +22,6 @@ struct DebugLaunchOptions {
         demoLibrary = arguments.bool(forKey: "demoLibrary")
         openScreen = arguments.string(forKey: "openScreen").flatMap(Screen.init(rawValue:))
         resetState = arguments.bool(forKey: "resetState")
-        let key = environment["STREAMER_API_KEY"]?.trimmingCharacters(in: .whitespacesAndNewlines)
-        apiKey = (key?.isEmpty ?? true) ? nil : key
     }
 
     /// Deletes everything the app stores, as if freshly installed.

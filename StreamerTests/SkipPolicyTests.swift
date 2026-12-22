@@ -40,7 +40,7 @@ struct SkipPolicyBlockTests {
     @Test func blockedDownloadsStopInsteadOfSkipping() {
         var policy = SkipPolicy()
         #expect(policy.onFailure(trackID: "a", cause: .temporarilyBlocked) == .stop)
-        #expect(policy.onFailure(trackID: "b", cause: .invalidAPIKey) == .stop)
+        #expect(policy.onFailure(trackID: "b", cause: .signInExpired) == .stop)
         #expect(policy.onFailure(trackID: "c", cause: .network) == .stop)
     }
 

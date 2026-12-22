@@ -1,8 +1,7 @@
 import XCTest
 
-/// Run only these with:
-///   TEST_RUNNER_STREAMER_API_KEY=AIza… xcodebuild test … -only-testing:StreamerUITests
-/// The real-Drive test is skipped when no key is provided.
+/// Run only on a separate simulator: launching with -resetState wipes the
+/// app's sign-in and library.
 final class StreamerUITests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
@@ -32,30 +31,17 @@ final class StreamerUITests: XCTestCase {
         attachScreenshot(app, name: "now-playing")
     }
 
-    /// Real onboarding against the user's shared folder.
-    func testOnboardingWithRealFolder() throws {
-        let key = ProcessInfo.processInfo.environment["STREAMER_API_KEY"] ?? ""
-        try XCTSkipIf(key.isEmpty, "Set TEST_RUNNER_STREAMER_API_KEY to run against Google Drive.")
-
+    /// A fresh install asks for Google sign-in, with no API key anywhere.
+    func testOnboardingAsksForGoogleSignIn() {
         let app = XCUIApplication()
         app.launchArguments += ["-resetState", "YES"]
         app.launch()
 
+        XCTAssertTrue(app.buttons["Continue"].waitForExistence(timeout: 20))
         app.buttons["Continue"].tap()
-        let keyField = app.secureTextFields.firstMatch
-        XCTAssertTrue(keyField.waitForExistence(timeout: 5))
-        keyField.tap()
-        keyField.typeText(key)
-        app.buttons["Next"].tap()
-
-        let linkField = app.textFields.firstMatch
-        XCTAssertTrue(linkField.waitForExistence(timeout: 5))
-        linkField.tap()
-        linkField.typeText("https://drive.google.com/drive/folders/1WK_SNOwZZfY_LCYw3v3cPd5Yhd5u5kzw")
-        app.buttons["Connect"].tap()
-
-        XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: 20))
-        attachScreenshot(app, name: "library-real")
+        XCTAssertTrue(app.buttons["Sign In with Google"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Use an API Key Instead"].exists)
+        attachScreenshot(app, name: "sign-in")
     }
 
     private func attachScreenshot(_ app: XCUIApplication, name: String) {

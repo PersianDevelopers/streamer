@@ -15,7 +15,7 @@ struct SkipPolicy {
     /// once: skipping would only fail again and, for a block, prolong it.
     mutating func onFailure(trackID: String, cause: DriveError?) -> Decision {
         switch cause {
-        case .temporarilyBlocked, .invalidAPIKey, .signInExpired, .network, .rateLimited:
+        case .temporarilyBlocked, .signInExpired, .network, .rateLimited:
             return .stop
         default:
             return onFailure(trackID: trackID)

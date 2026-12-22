@@ -1,6 +1,8 @@
 import Foundation
 import Observation
 
+let appBundleID: String = Bundle.main.bundleIdentifier ?? ""
+
 /// The signed-in Google account. The OAuth client id and refresh token live
 /// in the Keychain; the short-lived access token only in memory.
 @MainActor
@@ -29,6 +31,14 @@ final class GoogleAccount {
 
     /// The current access token for request headers, if signed in and fresh.
     nonisolated func accessToken() -> String? { cache.validToken() }
+
+    /// A token good for at least another minute, renewing it first if needed.
+    /// Nil when signed out or Google refused the renewal.
+    nonisolated func freshToken() async -> String? {
+        if let token = cache.validToken(margin: 60) { return token }
+        _ = await refreshIfNeeded(force: true)
+        return cache.validToken()
+    }
 
     // MARK: - Sign in / out
 

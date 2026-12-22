@@ -24,7 +24,6 @@ struct DriveFileList: Decodable {
 }
 
 enum DriveError: Error, Equatable {
-    case invalidAPIKey
     /// The Google sign-in is missing, expired or was revoked.
     case signInExpired
     case folderNotAccessible
@@ -37,10 +36,8 @@ enum DriveError: Error, Equatable {
 
     var userMessage: String {
         switch self {
-        case .invalidAPIKey:
-            return "The Google Drive API key is missing or invalid."
         case .folderNotAccessible:
-            return "Can't open this folder. Make sure it's shared as 'Anyone with the link'."
+            return "Can't open this folder. Check the link, and that your Google account can open it."
         case .rateLimited:
             return "Google Drive is busy. Try again in a minute."
         case .signInExpired:

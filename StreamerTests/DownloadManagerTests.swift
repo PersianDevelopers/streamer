@@ -29,8 +29,8 @@ struct DownloadManagerTests {
     private func manager(_ fake: FakeFetch) -> DownloadManager {
         DownloadManager(directory: directory,
                         request: { track in
-                            var r = URLRequest(url: DriveURLs.media(fileID: track.id, apiKey: "K"))
-                            DriveURLs.headers(bundleID: "com.x").forEach { r.setValue($1, forHTTPHeaderField: $0) }
+                            var r = URLRequest(url: DriveURLs.media(fileID: track.id))
+                            DriveURLs.headers(token: "T").forEach { r.setValue($1, forHTTPHeaderField: $0) }
                             return r
                         },
                         fetch: { try await fake.fetch($0) })
@@ -79,7 +79,7 @@ struct DownloadManagerTests {
         let request = try #require(fake.requests.first)
         #expect(request.url?.host == "www.googleapis.com")
         #expect(request.url?.query?.contains("alt=media") == true)
-        #expect(request.value(forHTTPHeaderField: "X-Ios-Bundle-Identifier") == "com.x")
+        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer T")
     }
 
     @Test func removeDeletesFiles() async throws {
