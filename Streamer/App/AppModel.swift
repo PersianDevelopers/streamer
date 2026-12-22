@@ -166,7 +166,10 @@ final class AppModel {
         defer { metadataLoading.remove(track.id) }
 
         var track = track
-        if let metadata = await metadataLoader.load(asset: resolver.makeAsset(for: track)) {
+        // A failed read (offline, Drive refused) leaves the track unloaded so
+        // the next play tries again.
+        guard let metadata = await metadataLoader.load(asset: resolver.makeAsset(for: track)) else { return }
+        do {
             if let title = metadata.title?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty {
                 track.title = title
             }
