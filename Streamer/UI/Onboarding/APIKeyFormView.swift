@@ -1,12 +1,17 @@
 import SwiftUI
 
 /// Saves the Google Drive API key to the Keychain. Reused by Settings.
-struct APIKeyFormView: View {
+struct APIKeyFormView<Extra: View>: View {
     @Environment(AppModel.self) private var model
     private let onSaved: () -> Void
+    private let confirmTitle: String
+    private let extra: Extra
 
-    init(onSaved: @escaping () -> Void) {
+    init(confirmTitle: String = "Next", onSaved: @escaping () -> Void,
+         @ViewBuilder extra: () -> Extra) {
+        self.confirmTitle = confirmTitle
         self.onSaved = onSaved
+        self.extra = extra()
     }
 
     @State private var text = ""
@@ -51,19 +56,26 @@ struct APIKeyFormView: View {
                     }
                 }
             }
+            extra
         }
         .textInputAutocapitalization(.never)
         .autocorrectionDisabled()
         .navigationTitle("API Key")
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button("Next") {
+                Button(confirmTitle) {
                     try? model.apiKey.save(text)
                     if model.apiKey.hasKey { onSaved() }
                 }
                 .disabled(trimmed.isEmpty)
             }
         }
+    }
+}
+
+extension APIKeyFormView where Extra == EmptyView {
+    init(confirmTitle: String = "Next", onSaved: @escaping () -> Void) {
+        self.init(confirmTitle: confirmTitle, onSaved: onSaved, extra: { EmptyView() })
     }
 }
 
