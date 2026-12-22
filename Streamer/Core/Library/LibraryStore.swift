@@ -9,6 +9,8 @@ final class LibraryStore {
     private(set) var isRefreshing: Bool = false
     private(set) var lastDriveError: DriveError?
     var errorMessage: String?
+    /// DEBUG `-demoLibrary`: fixture data, never refreshed or saved.
+    private(set) var isDemo = false
 
     private let scan: (DriveLink) async throws -> Library
     private let fileURL: URL
@@ -42,7 +44,7 @@ final class LibraryStore {
     }
 
     func refresh() async {
-        guard let link else { return }
+        guard let link, !isDemo else { return }
         isRefreshing = true
         defer { isRefreshing = false }
         do {
@@ -101,8 +103,14 @@ final class LibraryStore {
         return merged
     }
 
+    func useDemo(_ library: Library) {
+        isDemo = true
+        self.library = library
+        link = DriveLink(folderID: library.rootFolderID, resourceKey: nil)
+    }
+
     private func persist() {
-        guard let library else { return }
+        guard let library, !isDemo else { return }
         if let link {
             defaults.set(try? JSONEncoder().encode(link), forKey: "rootLink")
         }

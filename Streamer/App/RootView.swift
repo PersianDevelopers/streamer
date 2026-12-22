@@ -18,20 +18,21 @@ struct RootView: View {
         @Bindable var model = model
         @Bindable var player = model.player
 
-        TabView {
-            Tab("Library", systemImage: "square.stack.fill") {
-                NavigationStack { LibraryView() }
+        TabView(selection: $model.selectedTab) {
+            Tab("Library", systemImage: "square.stack.fill", value: AppTab.library) {
+                NavigationStack(path: $model.libraryPath) { LibraryView() }
                     .miniPlayerAccessory(isVisible: player.currentTrack != nil)
             }
-            Tab("Settings", systemImage: "gearshape") {
+            Tab("Settings", systemImage: "gearshape", value: AppTab.settings) {
                 NavigationStack { SettingsView() }
                     .miniPlayerAccessory(isVisible: player.currentTrack != nil)
             }
-            Tab(role: .search) {
+            Tab(value: AppTab.search, role: .search) {
                 NavigationStack { SearchView() }
                     .miniPlayerAccessory(isVisible: player.currentTrack != nil)
             }
         }
+        .modifier(TabAccessoryModifier(isVisible: player.currentTrack != nil))
         .sheet(isPresented: $model.isNowPlayingPresented) {
             NowPlayingView()
         }
@@ -41,29 +42,41 @@ struct RootView: View {
 }
 
 private extension View {
-    /// Mini player placement: the system bottom accessory on iOS 26+, a
-    /// bottom safe-area inset on iOS 18–25.
+    /// iOS 18–26.0: the mini player sits in each tab's bottom safe area.
+    /// iOS 26.1+: `TabAccessoryModifier` puts it in the system accessory slot.
     func miniPlayerAccessory(isVisible: Bool) -> some View {
-        modifier(MiniPlayerAccessoryModifier(isVisible: isVisible))
+        modifier(MiniPlayerInsetModifier(isVisible: isVisible))
     }
 }
 
-private struct MiniPlayerAccessoryModifier: ViewModifier {
+private struct MiniPlayerInsetModifier: ViewModifier {
     let isVisible: Bool
 
     @ViewBuilder
     func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
+        if #available(iOS 26.1, *) {
             content
-                .tabViewBottomAccessory {
-                    if isVisible { MiniPlayerView() }
-                }
-                .tabBarMinimizeBehavior(.onScrollDown)
         } else {
             content
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     if isVisible { MiniPlayerView() }
                 }
+        }
+    }
+}
+
+/// Applied to the `TabView` itself (the accessory API is a TabView modifier).
+private struct TabAccessoryModifier: ViewModifier {
+    let isVisible: Bool
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 26.1, *) {
+            content
+                .tabViewBottomAccessory(isEnabled: isVisible) { MiniPlayerView() }
+                .tabBarMinimizeBehavior(.onScrollDown)
+        } else {
+            content
         }
     }
 }

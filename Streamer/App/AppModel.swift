@@ -19,8 +19,22 @@ final class AppModel {
         didSet { UserDefaults.standard.set(appearance.rawValue, forKey: "appearance") }
     }
     var isNowPlayingPresented = false
+    var isUpNextShown = false
+    var selectedTab: AppTab = .library
+    /// Playlist ids pushed on the Library tab ("Go to Playlist" appends here).
+    var libraryPath: [String] = []
 
-    var needsOnboarding: Bool { !apiKey.hasKey || library.link == nil }
+    var needsOnboarding: Bool {
+        if library.isDemo { return false }
+        return !apiKey.hasKey || library.link == nil
+    }
+
+    /// Dismisses Now Playing and shows a playlist on the Library tab.
+    func showPlaylist(id: String) {
+        isNowPlayingPresented = false
+        selectedTab = .library
+        libraryPath = [id]
+    }
 
     private let resolver: TrackURLResolver
     private let metadataLoader = MetadataLoader()
@@ -28,13 +42,20 @@ final class AppModel {
 
     private init() {
         let keychain = KeychainStore()
+        #if DEBUG
+        let debug = DebugLaunchOptions.current
+        if debug.resetState { DebugLaunchOptions.wipeState(keys: keychain) }
+        if let key = debug.apiKey, keychain.string(for: "driveAPIKey") == nil {
+            try? keychain.set(key, for: "driveAPIKey")
+        }
+        #endif
         let apiKey = APIKeyStore(store: keychain)
 
         let downloads = DownloadManager()
         let artwork = ArtworkCache(directory: Self.artworkDirectory)
 
         let resolver = TrackURLResolver(apiKey: { apiKey.current() }, bundleID: appBundleID,
-                                        localURL: { downloads.localURL(for: $0) })
+                                        localURL: { Self.localURL(for: $0, downloads: downloads) })
         let drive = DriveClient(apiKey: { apiKey.current() }, bundleID: appBundleID,
                                 http: URLSessionHTTPClient())
         let library = LibraryStore(scan: LibraryScanner(drive: drive).scan,
@@ -61,9 +82,47 @@ final class AppModel {
             }
         }
 
+        #if DEBUG
+        if debug.demoLibrary {
+            library.useDemo(DebugLaunchOptions.demoLibrary())
+            applyDebugScreen(debug.openScreen)
+            return
+        }
+        #endif
         library.loadCached()
         Task { await library.refresh() }
+        #if DEBUG
+        applyDebugScreen(debug.openScreen)
+        #endif
     }
+
+    nonisolated private static func localURL(for trackID: String, downloads: DownloadManager) -> URL? {
+        #if DEBUG
+        if trackID.hasPrefix("demo-") { return DebugLaunchOptions.silentAudioURL }
+        #endif
+        return downloads.localURL(for: trackID)
+    }
+
+    #if DEBUG
+    private func applyDebugScreen(_ screen: DebugLaunchOptions.Screen?) {
+        guard let screen, let first = library.library?.playlists.first else { return }
+        switch screen {
+        case .onboarding, .library: break
+        case .playlist: libraryPath = [first.id]
+        case .search: selectedTab = .search
+        case .settings: selectedTab = .settings
+        case .nowPlaying, .upNext:
+            let queue = PlaybackQueue(tracks: first.tracks, startAt: 0, shuffle: false, repeatMode: .off)
+            player.restore(queue: queue, playlistID: first.id, playlistName: first.name, position: 0)
+            isUpNextShown = screen == .upNext
+            // Present after the first frame so the sheet attaches to the window.
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(400))
+                self.isNowPlayingPresented = true
+            }
+        }
+    }
+    #endif
 
     /// Reads a track's ID3 metadata (cache first) and merges it into the library.
     private func loadMetadata(for track: Track) async {
@@ -106,6 +165,10 @@ final class AppModel {
 
 enum Appearance: String, CaseIterable {
     case system, light, dark
+}
+
+enum AppTab: Hashable {
+    case library, settings, search
 }
 
 /// Temporary until Task 14: nothing is downloaded yet.
