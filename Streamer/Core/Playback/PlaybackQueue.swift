@@ -70,6 +70,12 @@ struct PlaybackQueue: Codable, Equatable {
 
     /// Moves to the next track. `auto` respects repeat-one; manual next ignores it.
     /// At the end: `.all` wraps, `.off` returns nil and keeps position.
+    /// Replaces a track's details (title, artist, artwork flag) without moving it.
+    mutating func update(_ track: Track) {
+        guard let index = tracks.firstIndex(where: { $0.id == track.id }) else { return }
+        tracks[index] = track
+    }
+
     mutating func advance(auto: Bool) -> Track? {
         if auto && repeatMode == .one { return current }
         guard order.indices.contains(position) else { return nil }

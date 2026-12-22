@@ -20,7 +20,9 @@ final class ArtworkCache: @unchecked Sendable {
         }
         let url = fileURL(for: trackID)
         guard let data = try? Data(contentsOf: url),
-              let image = UIImage(data: data) else { return nil }
+              let stored = UIImage(data: data) else { return nil }
+        // Art saved before trimming existed gets trimmed on first read.
+        let image = ArtworkTrimmer.trimmed(stored)
         cache.setObject(image, forKey: trackID as NSString)
         return image
     }
@@ -30,7 +32,7 @@ final class ArtworkCache: @unchecked Sendable {
     @discardableResult
     func store(_ data: Data, for trackID: String) -> Bool {
         guard let source = UIImage(data: data) else { return false }
-        let image = downscaled(source)
+        let image = ArtworkTrimmer.trimmed(downscaled(source))
         cache.setObject(image, forKey: trackID as NSString)
         guard let jpeg = image.jpegData(compressionQuality: 0.85) else { return false }
         do {

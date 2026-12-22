@@ -15,21 +15,25 @@ struct CoverArtView: View {
     }
 
     var body: some View {
-        Group {
-            if let image = cachedArtwork {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-            } else {
-                fallback
+        // A square box with the art filling it, so wide or tall covers are
+        // centre-cropped (this also trims video-style black side bars).
+        Color.clear
+            .aspectRatio(1, contentMode: .fit)
+            .overlay {
+                if let image = cachedArtwork {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                } else {
+                    fallback
+                }
             }
-        }
-        .aspectRatio(1, contentMode: .fit)
-        .clipShape(.rect(cornerRadius: cornerRadius))
+            .clipShape(.rect(cornerRadius: cornerRadius))
         .accessibilityHidden(true)
     }
 
     private var cachedArtwork: UIImage? {
+        _ = model.artworkRevision
         for id in trackIDs {
             if let image = model.artwork.image(for: id) { return image }
         }

@@ -178,7 +178,7 @@ struct NowPlayingView: View {
     }
 
     private var tint: Color {
-        if let image = model.player.artwork, let color = ArtworkPalette.averageColor(of: image) {
+        if let image = model.player.artwork, let color = ArtworkPalette.backgroundColor(of: image) {
             return Color(color)
         }
         let seed = model.player.playlistID ?? model.player.currentTrack?.id ?? "streamer"

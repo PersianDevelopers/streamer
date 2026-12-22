@@ -93,3 +93,23 @@ struct PlaybackQueueTests {
         #expect(q.position == 3)
     }
 }
+struct PlaybackQueueUpdateTests {
+    @Test func updateReplacesTrackDetailsAndKeepsPosition() {
+        let tracks = ["a", "b", "c"].map { Track.fixture(id: $0) }
+        var queue = PlaybackQueue(tracks: tracks, startAt: 1, shuffle: false, repeatMode: .off)
+        var renamed = Track.fixture(id: "b", title: "From ID3")
+        renamed.artist = "Artist"
+        queue.update(renamed)
+        #expect(queue.current?.title == "From ID3")
+        #expect(queue.current?.artist == "Artist")
+        #expect(queue.position == 1)
+        #expect(queue.tracks.count == 3)
+    }
+
+    @Test func updateIgnoresUnknownTrack() {
+        var queue = PlaybackQueue(tracks: [Track.fixture(id: "a")], startAt: 0, shuffle: false, repeatMode: .off)
+        let before = queue
+        queue.update(Track.fixture(id: "zzz"))
+        #expect(queue == before)
+    }
+}

@@ -288,8 +288,16 @@ final class PlayerController: NSObject {
                           duration: duration, isPlaying: isPlaying, artwork: artwork)
     }
 
-    /// Sets the Now Playing artwork (published by `MetadataLoader`).
-    func setArtwork(_ image: UIImage) {
+    /// Puts newly read ID3 details into the queue so every screen agrees.
+    func updateTrack(_ track: Track) {
+        guard var queue else { return }
+        queue.update(track)
+        self.queue = queue
+        updateNowPlaying()
+    }
+
+    /// Sets the Now Playing artwork for the current track (nil clears it).
+    func setArtwork(_ image: UIImage?) {
         guard image != artwork else { return }
         artwork = image
         updateNowPlaying()

@@ -39,6 +39,8 @@ final class AppModel {
     private let resolver: TrackURLResolver
     private let playbackState = PlaybackStateStore(defaults: .standard)
     private let metadataLoader = MetadataLoader()
+    /// Bumped when new artwork is cached, so cover views redraw.
+    private(set) var artworkRevision = 0
     private var metadataLoading = Set<String>()
 
     private init() {
@@ -84,6 +86,8 @@ final class AppModel {
         player.onTrackChange = { [weak self] track in
             guard let self else { return }
             self.savePlaybackState()
+            // Show this song's own art at once (nil until it has loaded).
+            self.player.setArtwork(self.artwork.image(for: track.id))
             // Current + preloaded next, loaded only when not yet read.
             for target in [track, self.player.queue?.peekNext()].compactMap(\.self)
             where !target.metadataLoaded {
@@ -162,10 +166,7 @@ final class AppModel {
         defer { metadataLoading.remove(track.id) }
 
         var track = track
-        var image: UIImage?
-        if let cached = artwork.image(for: track.id) {
-            image = cached
-        } else if let metadata = await metadataLoader.load(asset: resolver.makeAsset(for: track)) {
+        if let metadata = await metadataLoader.load(asset: resolver.makeAsset(for: track)) {
             if let title = metadata.title?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty {
                 track.title = title
             }
@@ -175,12 +176,15 @@ final class AppModel {
             track.duration = metadata.duration
             if let data = metadata.artworkData, artwork.store(data, for: track.id) {
                 track.hasArtwork = true
-                image = artwork.image(for: track.id)
+                artworkRevision += 1
             }
         }
         track.metadataLoaded = true
         library.updateTrack(track)
-        if let image { player.setArtwork(image) }
+        player.updateTrack(track)
+        if player.currentTrack?.id == track.id, let image = artwork.image(for: track.id) {
+            player.setArtwork(image)
+        }
     }
 
     /// Downloads one file and moves it out of URLSession's temp location at once.
