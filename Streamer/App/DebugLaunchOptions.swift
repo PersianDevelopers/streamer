@@ -31,6 +31,8 @@ struct DebugLaunchOptions {
     /// Deletes everything the app stores, as if freshly installed.
     static func wipeState(keys: SecretStore) {
         try? keys.delete("driveAPIKey")
+        try? keys.delete("googleClientID")
+        try? keys.delete("googleRefreshToken")
         let fm = FileManager.default
         for dir in [FileManager.SearchPathDirectory.applicationSupportDirectory, .cachesDirectory] {
             if let url = fm.urls(for: dir, in: .userDomainMask).first,

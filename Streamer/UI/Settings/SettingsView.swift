@@ -14,6 +14,12 @@ struct SettingsView: View {
         Form {
             Section {
                 NavigationLink {
+                    GoogleSignInView()
+                } label: {
+                    LabeledContent("Google Account",
+                                   value: model.account.isSignedIn ? "Signed In" : "Not Signed In")
+                }
+                NavigationLink {
                     APIKeySettingsView()
                 } label: {
                     LabeledContent("API Key") {

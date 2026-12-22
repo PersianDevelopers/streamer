@@ -1,12 +1,12 @@
 import SwiftUI
 
-/// Welcome → API key → folder link. "Continue" skips the key form when a key
-/// is already saved.
+/// Welcome → Google sign-in (or API key) → folder link. "Continue" skips
+/// straight to the folder when already signed in or a key is saved.
 struct OnboardingView: View {
     @Environment(AppModel.self) private var model
 
     enum Step: Hashable {
-        case apiKey, folder
+        case signIn, apiKey, folder
     }
 
     @State private var path: [Step] = []
@@ -14,10 +14,13 @@ struct OnboardingView: View {
     var body: some View {
         NavigationStack(path: $path) {
             WelcomeView(continueAction: {
-                path = model.apiKey.hasKey ? [.folder] : [.apiKey]
+                path = model.account.isSignedIn || model.apiKey.hasKey ? [.folder] : [.signIn]
             })
             .navigationDestination(for: Step.self) { step in
                 switch step {
+                case .signIn:
+                    GoogleSignInView(onSignedIn: { path = [.folder] },
+                                     useAPIKeyAction: { path.append(.apiKey) })
                 case .apiKey:
                     APIKeyFormView(onSaved: { path = [.folder] })
                 case .folder:

@@ -10,6 +10,7 @@ final class AppModel {
     static let shared = AppModel()
 
     let apiKey: APIKeyStore
+    let account: GoogleAccount
     let library: LibraryStore
     let player: PlayerController
     let artwork: ArtworkCache
@@ -26,7 +27,7 @@ final class AppModel {
 
     var needsOnboarding: Bool {
         if library.isDemo { return false }
-        return !apiKey.hasKey || library.link == nil
+        return !(apiKey.hasKey || account.isSignedIn) || library.link == nil
     }
 
     /// Dismisses Now Playing and shows a playlist on the Library tab.
@@ -53,20 +54,27 @@ final class AppModel {
         }
         #endif
         let apiKey = APIKeyStore(store: keychain)
+        let account = GoogleAccount(store: keychain, oauth: GoogleOAuth(http: URLSessionHTTPClient()))
+        // Signed in: requests carry the account's token. Otherwise the API key.
+        let auth: @Sendable () -> DriveAuth = {
+            if let token = account.accessToken() { return .bearer(token) }
+            return .apiKey(apiKey.current())
+        }
 
         let downloads = DownloadManager(
             directory: Self.downloadsDirectory,
             request: { track in
-                var request = URLRequest(url: DriveURLs.media(fileID: track.id, apiKey: apiKey.current()))
-                DriveURLs.headers(bundleID: appBundleID).forEach { request.setValue($1, forHTTPHeaderField: $0) }
+                let credentials = auth()
+                var request = URLRequest(url: DriveURLs.media(fileID: track.id, auth: credentials))
+                credentials.headers(bundleID: appBundleID).forEach { request.setValue($1, forHTTPHeaderField: $0) }
                 return request
             },
             fetch: Self.downloadToTemporaryFile)
         let artwork = ArtworkCache(directory: Self.artworkDirectory)
 
-        let resolver = TrackURLResolver(apiKey: { apiKey.current() }, bundleID: appBundleID,
+        let resolver = TrackURLResolver(auth: auth, bundleID: appBundleID,
                                         localURL: { Self.localURL(for: $0, downloads: downloads) })
-        let drive = DriveClient(apiKey: { apiKey.current() }, bundleID: appBundleID,
+        let drive = DriveClient(auth: auth, bundleID: appBundleID,
                                 http: URLSessionHTTPClient())
         let library = LibraryStore(scan: LibraryScanner(drive: drive).scan,
                                    fileURL: Self.libraryFileURL,
@@ -75,6 +83,7 @@ final class AppModel {
         let player = PlayerController(resolver: resolver)
 
         self.apiKey = apiKey
+        self.account = account
         self.library = library
         self.player = player
         self.artwork = artwork
@@ -84,7 +93,10 @@ final class AppModel {
 
         player.diagnoseFailure = { track in
             guard !track.id.hasPrefix("demo-") else { return nil }
-            return await drive.probeMedia(fileID: track.id)
+            let cause = await drive.probeMedia(fileID: track.id)
+            // An expired token is fixed by refreshing; then the retry plays.
+            if cause == .signInExpired, await account.refreshIfNeeded(force: true) { return nil }
+            return cause
         }
 
         // Wired last so the closure can reference the (now initialized) self.
@@ -109,10 +121,25 @@ final class AppModel {
         #endif
         library.loadCached()
         restorePlaybackState()
-        Task { await library.refresh() }
+        Task {
+            await account.refreshIfNeeded()
+            await library.refresh()
+        }
+        keepSignInFresh()
         #if DEBUG
         applyDebugScreen(debug.openScreen)
         #endif
+    }
+
+    /// Refreshes the Google access token a few minutes before it expires.
+    private func keepSignInFresh() {
+        Task { [account] in
+            while !Task.isCancelled {
+                if account.isSignedIn { await account.refreshIfNeeded() }
+                let wait = account.isSignedIn ? account.secondsUntilRefresh : 60
+                try? await Task.sleep(for: .seconds(wait))
+            }
+        }
     }
 
     /// Saves what's playing (called on track change and when the app backgrounds).

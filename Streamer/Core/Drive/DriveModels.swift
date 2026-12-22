@@ -25,6 +25,8 @@ struct DriveFileList: Decodable {
 
 enum DriveError: Error, Equatable {
     case invalidAPIKey
+    /// The Google sign-in is missing, expired or was revoked.
+    case signInExpired
     case folderNotAccessible
     case rateLimited
     /// Google's "Sorry…" anti-automation page, or a file's download quota.
@@ -41,6 +43,8 @@ enum DriveError: Error, Equatable {
             return "Can't open this folder. Make sure it's shared as 'Anyone with the link'."
         case .rateLimited:
             return "Google Drive is busy. Try again in a minute."
+        case .signInExpired:
+            return "Your Google sign-in has expired. Sign in again in Settings."
         case .temporarilyBlocked:
             return "Google is limiting downloads from your network right now. Try again in a little while."
         case .network:
