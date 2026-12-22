@@ -7,12 +7,21 @@ import Foundation
 struct GoogleOAuthConfig: Equatable, Sendable {
     let clientID: String
 
+    /// Accepts the client ID itself, the "iOS URL scheme" Google Cloud shows
+    /// next to it (com.googleusercontent.apps.…), or any text/link containing
+    /// either one.
     init?(clientID raw: String) {
-        let id = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        let suffix = ".apps.googleusercontent.com"
-        guard id.hasSuffix(suffix), id.count > suffix.count,
-              id.allSatisfy({ $0.isLetter || $0.isNumber || "-._".contains($0) }) else { return nil }
-        clientID = id
+        let text = raw.lowercased()
+        let forward = #"[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com"#
+        let reversed = #"com\.googleusercontent\.apps\.([0-9]+-[a-z0-9]+)"#
+        if let range = text.range(of: forward, options: .regularExpression) {
+            clientID = String(text[range])
+        } else if let match = text.firstMatch(of: try! Regex(reversed)),
+                  let prefix = match.output[1].substring {
+            clientID = "\(prefix).apps.googleusercontent.com"
+        } else {
+            return nil
+        }
     }
 
     /// `123-abc.apps.googleusercontent.com` → `com.googleusercontent.apps.123-abc`

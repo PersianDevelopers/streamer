@@ -10,6 +10,18 @@ struct GoogleOAuthTests {
         #expect(config.redirectURI == "com.googleusercontent.apps.123-abc:/oauthredirect")
     }
 
+    @Test func acceptsTheIOSURLSchemeForm() {
+        #expect(GoogleOAuthConfig(clientID: "com.googleusercontent.apps.123-abc")?.clientID
+                == "123-abc.apps.googleusercontent.com")
+    }
+
+    @Test func findsTheClientIDInsidePastedText() {
+        let pasted = "Client ID\n 123456-x9y8z7.apps.googleusercontent.com \nCreation date"
+        #expect(GoogleOAuthConfig(clientID: pasted)?.clientID == "123456-x9y8z7.apps.googleusercontent.com")
+        let link = "https://console.cloud.google.com/auth/clients/123456-x9y8z7.apps.googleusercontent.com?project=p"
+        #expect(GoogleOAuthConfig(clientID: link)?.clientID == "123456-x9y8z7.apps.googleusercontent.com")
+    }
+
     @Test func rejectsSomethingThatIsNotAnIOSClientID() {
         #expect(GoogleOAuthConfig(clientID: "AIzaSyNotAClientID") == nil)
         #expect(GoogleOAuthConfig(clientID: "  ") == nil)
