@@ -27,6 +27,11 @@ final class PlayerController: NSObject {
     private var skipPolicy = SkipPolicy()
     private var itemIDs: [ObjectIdentifier: String] = [:]     // item → track id
     nonisolated(unsafe) private var timeObserver: Any?
+    private var currentItemObservation: NSKeyValueObservation?
+    private var itemObservers: [ObjectIdentifier: (status: NSKeyValueObservation, failure: NSObjectProtocol)] = [:]
+    /// The item the queue's `current` track is playing from. A KVO change to a
+    /// different item means the player advanced on its own.
+    private weak var activeItem: AVPlayerItem?
     private var sessionActivated = false
 
     init(resolver: TrackURLResolver,
@@ -48,6 +53,13 @@ final class PlayerController: NSObject {
             }
         }
         configurePlayer()
+        self.nowPlaying.handlers = NowPlayingCenter.Handlers(
+            play: { [weak self] in self?.resume() },
+            pause: { [weak self] in self?.pause() },
+            toggle: { [weak self] in self?.togglePlayPause() },
+            next: { [weak self] in self?.next() },
+            previous: { [weak self] in self?.previous() },
+            seek: { [weak self] in self?.seek(to: $0) })
     }
 
     // MARK: - Public control
@@ -161,7 +173,7 @@ final class PlayerController: NSObject {
         player.actionAtItemEnd = .advance
         player.automaticallyWaitsToMinimizeStalling = true
 
-        player.observe(\.currentItem, options: [.new]) { [weak self] player, _ in
+        currentItemObservation = player.observe(\.currentItem, options: [.new]) { [weak self] _, _ in
             guard let self else { return }
             Task { @MainActor in self.handleCurrentItemChange() }
         }
@@ -174,20 +186,31 @@ final class PlayerController: NSObject {
     }
 
     private func handleCurrentItemChange() {
-        guard let item = player.currentItem,
-              var queue,
-              itemIDs[ObjectIdentifier(item)] == queue.current?.id else { return }
-        // The player advanced to the preloaded item.
-        let track = queue.advance(auto: true)
-        self.queue = queue
-        guard let track else {
-            // Queue ended with repeat off: stay on the last track, paused at 0.
-            isPlaying = false
-            seekToStart()
+        let item = player.currentItem
+        guard item !== activeItem else { return }
+
+        guard let item else {
+            // The player ran out of items.
+            guard var queue, queue.current != nil else { return }
+            if isPlaying, queue.advance(auto: true) != nil {
+                // The preloaded item had failed and was dropped: move on.
+                self.queue = queue
+                load(startPlaying: true)
+            } else {
+                // End of the queue with repeat off: last track, paused at 0.
+                isPlaying = false
+                load(startPlaying: false)
+            }
             updateNowPlaying()
             return
         }
-        skipPolicy.onSuccess()
+
+        // The player advanced to the preloaded item.
+        activeItem = item
+        guard var queue, let trackID = itemIDs[ObjectIdentifier(item)] else { return }
+        _ = queue.advance(auto: true)
+        if queue.current?.id != trackID { _ = queue.jump(toTrackID: trackID) }
+        self.queue = queue
         appendPreloadItem()
         notifyTrackChange()
         updateNowPlaying()
@@ -200,10 +223,9 @@ final class PlayerController: NSObject {
 
     private func load(startPlaying: Bool) {
         player.pause()
-        player.removeAllItems()
-        itemIDs.removeAll()
+        for item in player.items() { remove(item) }
         guard let current = queue?.current else { return }
-        appendItem(for: current)
+        activeItem = appendItem(for: current)
         if let next = queue?.peekNext() { appendItem(for: next) }
         if startPlaying {
             resume()
@@ -221,11 +243,9 @@ final class PlayerController: NSObject {
             load(startPlaying: isPlaying)
             return
         }
-        appendItem(for: current)
-        itemIDs[ObjectIdentifier(item)] = current.id
         // Remove the preloaded (non-current) items, then append the new next.
-        for existing in player.items() where existing != item {
-            player.remove(existing)
+        for existing in player.items() where existing !== item {
+            remove(existing)
         }
         if let next = queue?.peekNext() { appendItem(for: next) }
         updateProgress(player.currentTime())
@@ -237,11 +257,13 @@ final class PlayerController: NSObject {
         appendItem(for: next)
     }
 
-    private func appendItem(for track: Track) {
+    @discardableResult
+    private func appendItem(for track: Track, after previous: AVPlayerItem? = nil) -> AVPlayerItem {
         let item = AVPlayerItem(asset: resolver.makeAsset(for: track))
         itemIDs[ObjectIdentifier(item)] = track.id
         observeItem(item, track: track)
-        player.insert(item, after: nil)
+        player.insert(item, after: previous)
+        return item
     }
 
     private func currentItem(withTrackID id: String) -> AVPlayerItem? {
@@ -287,13 +309,14 @@ final class PlayerController: NSObject {
     // MARK: - Item failure / readiness
 
     private func observeItem(_ item: AVPlayerItem, track: Track) {
-        let center = NotificationCenter.default
-        center.addObserver(forName: .AVPlayerItemFailedToPlayToEndTime, object: item, queue: .main) { [weak self] _ in
+        let failure = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemFailedToPlayToEndTime, object: item, queue: .main) { [weak self, weak item] _ in
             MainActor.assumeIsolated {
-                self?.handleFailure(of: item, track: track)
+                guard let self, let item else { return }
+                self.handleFailure(of: item, track: track)
             }
         }
-        item.observe(\.status, options: [.new]) { [weak self] item, _ in
+        let status = item.observe(\.status, options: [.new]) { [weak self] item, _ in
             Task { @MainActor in
                 switch item.status {
                 case .failed: self?.handleFailure(of: item, track: track)
@@ -302,35 +325,47 @@ final class PlayerController: NSObject {
                 }
             }
         }
+        itemObservers[ObjectIdentifier(item)] = (status, failure)
     }
 
     /// `.readyToPlay` resets the failure counter (via the status observer);
-    /// `.failed` routes through the skip policy.
+    /// `.failed` routes through the skip policy. A failed *preloaded* item never
+    /// interrupts the song that is playing.
     private func handleFailure(of item: AVPlayerItem, track: Track) {
+        // Both the status KVO and the notification can report one failure.
+        guard itemIDs[ObjectIdentifier(item)] != nil else { return }
+        let isCurrent = item === player.currentItem
+
         switch skipPolicy.onFailure(trackID: track.id) {
         case .retry:
-            // Replace with a fresh item; the key is re-read, so a just-fixed key works.
-            let fresh = AVPlayerItem(asset: resolver.makeAsset(for: track))
-            itemIDs[ObjectIdentifier(fresh)] = track.id
-            observeItem(fresh, track: track)
-            player.remove(item)
-            player.insert(fresh, after: nil)
-            if isPlaying { player.play() }
-        case .skip:
-            bannerMessage = "Couldn't play \"\(track.title)\". Skipping."
+            // A fresh item in the same place; the key is re-read, so a just-fixed key works.
+            let fresh = appendItem(for: track, after: item)
+            if isCurrent { activeItem = fresh }
             remove(item)
+            if isCurrent && isPlaying { player.play() }
+        case .skip:
+            remove(item)
+            guard isCurrent else { return }   // preload dropped; handled when the current song ends
+            bannerMessage = "Couldn't play \"\(track.title)\". Skipping."
             next()
         case .stop:
             bannerMessage = "Playback stopped: several songs couldn't be loaded."
             remove(item)
-            pause()
-            seekToStart()
+            guard isCurrent else { return }
+            isPlaying = false
+            load(startPlaying: false)
+            updateNowPlaying()
         }
     }
 
     private func remove(_ item: AVPlayerItem) {
+        let id = ObjectIdentifier(item)
+        if let observers = itemObservers.removeValue(forKey: id) {
+            observers.status.invalidate()
+            NotificationCenter.default.removeObserver(observers.failure)
+        }
+        itemIDs[id] = nil
         player.remove(item)
-        itemIDs[ObjectIdentifier(item)] = nil
     }
 
     deinit {

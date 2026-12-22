@@ -13,21 +13,22 @@ final class NowPlayingCenter {
         var seek: (TimeInterval) -> Void
     }
 
-    private let handlers: Handlers
+    /// Replaceable so the owner can wire itself in after its own init.
+    var handlers: Handlers
     private let center = MPNowPlayingInfoCenter.default()
     private let commands = MPRemoteCommandCenter.shared()
 
     init(handlers: Handlers) {
         self.handlers = handlers
 
-        commands.playCommand.addTarget { _ in handlers.play(); return .success }
-        commands.pauseCommand.addTarget { _ in handlers.pause(); return .success }
-        commands.togglePlayPauseCommand.addTarget { _ in handlers.toggle(); return .success }
-        commands.nextTrackCommand.addTarget { _ in handlers.next(); return .success }
-        commands.previousTrackCommand.addTarget { _ in handlers.previous(); return .success }
-        commands.changePlaybackPositionCommand.addTarget { event in
+        commands.playCommand.addTarget { [weak self] _ in self?.handlers.play(); return .success }
+        commands.pauseCommand.addTarget { [weak self] _ in self?.handlers.pause(); return .success }
+        commands.togglePlayPauseCommand.addTarget { [weak self] _ in self?.handlers.toggle(); return .success }
+        commands.nextTrackCommand.addTarget { [weak self] _ in self?.handlers.next(); return .success }
+        commands.previousTrackCommand.addTarget { [weak self] _ in self?.handlers.previous(); return .success }
+        commands.changePlaybackPositionCommand.addTarget { [weak self] event in
             guard let event = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
-            handlers.seek(event.positionTime)
+            self?.handlers.seek(event.positionTime)
             return .success
         }
     }

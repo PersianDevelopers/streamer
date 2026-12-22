@@ -3,3 +3,4 @@ Config/Signing.xcconfig
 DerivedData/
 .DS_Store
 xcuserdata/
+build/

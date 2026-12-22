@@ -1,19 +1,29 @@
 import SwiftUI
 
-/// Minimal onboarding shell until Task 10 builds the full flow.
+/// Welcome → API key → folder link. "Continue" skips the key form when a key
+/// is already saved.
 struct OnboardingView: View {
+    @Environment(AppModel.self) private var model
+
+    enum Step: Hashable {
+        case apiKey, folder
+    }
+
+    @State private var path: [Step] = []
+
     var body: some View {
-        VStack(spacing: 16) {
-            Spacer()
-            Image(systemName: "music.note")
-                .font(.system(size: 64))
-            Text("Welcome to Streamer")
-                .font(.largeTitle.bold())
-            Text("Connect a Google Drive folder to get started.")
-                .foregroundStyle(.secondary)
-            Spacer()
+        NavigationStack(path: $path) {
+            WelcomeView(continueAction: {
+                path = model.apiKey.hasKey ? [.folder] : [.apiKey]
+            })
+            .navigationDestination(for: Step.self) { step in
+                switch step {
+                case .apiKey:
+                    APIKeyFormView(onSaved: { path = [.folder] })
+                case .folder:
+                    FolderFormView(changeKeyAction: { path = [.apiKey] })
+                }
+            }
         }
-        .padding(24)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

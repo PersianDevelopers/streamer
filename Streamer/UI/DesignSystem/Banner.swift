@@ -19,10 +19,20 @@ private struct BannerModifier: ViewModifier {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
                     Text(message)
+                    Spacer(minLength: 8)
+                    Button(action: dismiss) {
+                        Image(systemName: "xmark")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(.rect)
+                    }
+                    .accessibilityLabel("Dismiss")
                 }
                 .font(.footnote)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 9)
+                .padding(.leading, 14)
+                .padding(.trailing, 6)
+                .padding(.vertical, 4)
                 .background(.regularMaterial, in: .capsule)
                 .shadow(color: .black.opacity(0.15), radius: 8, y: 2)
                 .padding(.horizontal, 16)
