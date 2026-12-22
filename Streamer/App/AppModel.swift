@@ -37,6 +37,7 @@ final class AppModel {
     }
 
     private let resolver: TrackURLResolver
+    private let playbackState = PlaybackStateStore(defaults: .standard)
     private let metadataLoader = MetadataLoader()
     private var metadataLoading = Set<String>()
 
@@ -82,6 +83,7 @@ final class AppModel {
         // Wired last so the closure can reference the (now initialized) self.
         player.onTrackChange = { [weak self] track in
             guard let self else { return }
+            self.savePlaybackState()
             // Current + preloaded next, loaded only when not yet read.
             for target in [track, self.player.queue?.peekNext()].compactMap(\.self)
             where !target.metadataLoaded {
@@ -97,10 +99,32 @@ final class AppModel {
         }
         #endif
         library.loadCached()
+        restorePlaybackState()
         Task { await library.refresh() }
         #if DEBUG
         applyDebugScreen(debug.openScreen)
         #endif
+    }
+
+    /// Saves what's playing (called on track change and when the app backgrounds).
+    func savePlaybackState() {
+        guard !library.isDemo, let queue = player.queue, let track = queue.current,
+              let playlistID = player.playlistID else { return }
+        playbackState.save(PlaybackSnapshot(playlistID: playlistID, trackID: track.id,
+                                            position: player.elapsed, shuffle: queue.isShuffled,
+                                            repeatMode: queue.repeatMode))
+    }
+
+    /// Puts the last session back, paused. Drops it if the song is gone.
+    private func restorePlaybackState() {
+        guard let snapshot = playbackState.load() else { return }
+        guard let playlist = library.library?.playlist(id: snapshot.playlistID),
+              let queue = PlaybackStateStore.queue(for: snapshot, in: playlist) else {
+            playbackState.clear()
+            return
+        }
+        player.restore(queue: queue, playlistID: playlist.id, playlistName: playlist.name,
+                       position: snapshot.position)
     }
 
     nonisolated private static func localURL(for trackID: String, downloads: DownloadManager) -> URL? {
