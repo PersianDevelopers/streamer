@@ -43,8 +43,12 @@ struct GoogleSignInView: View {
                     Text("OAuth Client ID")
                 } footer: {
                     if !clientID.isEmpty, config == nil {
-                        Text("A client ID ends in .apps.googleusercontent.com.")
+                        Text("A client ID looks like 123456789012-abc….apps.googleusercontent.com.")
                             .foregroundStyle(.red)
+                    } else if let config, config.clientID != clientID {
+                        Label("Found: \(config.clientID)", systemImage: "checkmark.circle.fill")
+                            .foregroundStyle(.green)
+                            .textSelection(.enabled)
                     } else {
                         Text("Your own iOS client from Google Cloud. It isn't secret.")
                     }

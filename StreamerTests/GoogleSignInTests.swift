@@ -22,6 +22,15 @@ struct GoogleOAuthTests {
         #expect(GoogleOAuthConfig(clientID: link)?.clientID == "123456-x9y8z7.apps.googleusercontent.com")
     }
 
+    @Test func toleratesLookAlikeDashesAndHiddenSpaces() {
+        let expected = "123456-x9y8z7.apps.googleusercontent.com"
+        for dash in ["\u{2010}", "\u{2011}", "\u{2013}", "\u{2014}", "\u{2212}"] {
+            #expect(GoogleOAuthConfig(clientID: "123456\(dash)x9y8z7.apps.googleusercontent.com")?.clientID == expected)
+        }
+        #expect(GoogleOAuthConfig(clientID: "123456-x9y8z7\u{200B}.apps.googleusercontent.com\u{00A0}")?.clientID == expected)
+        #expect(GoogleOAuthConfig(clientID: "123456 - x9y8z7.apps. googleusercontent.com")?.clientID == expected)
+    }
+
     @Test func rejectsSomethingThatIsNotAnIOSClientID() {
         #expect(GoogleOAuthConfig(clientID: "AIzaSyNotAClientID") == nil)
         #expect(GoogleOAuthConfig(clientID: "  ") == nil)

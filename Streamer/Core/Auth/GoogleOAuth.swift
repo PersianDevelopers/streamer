@@ -11,7 +11,7 @@ struct GoogleOAuthConfig: Equatable, Sendable {
     /// next to it (com.googleusercontent.apps.…), or any text/link containing
     /// either one.
     init?(clientID raw: String) {
-        let text = raw.lowercased()
+        let text = Self.normalize(raw)
         let forward = #"[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com"#
         let reversed = #"com\.googleusercontent\.apps\.([0-9]+-[a-z0-9]+)"#
         if let range = text.range(of: forward, options: .regularExpression) {
@@ -22,6 +22,19 @@ struct GoogleOAuthConfig: Equatable, Sendable {
         } else {
             return nil
         }
+    }
+
+    /// Copying on a phone can turn "-" into a look-alike dash or slip in
+    /// invisible spaces; undo that before looking for the ID.
+    private static func normalize(_ raw: String) -> String {
+        var text = raw.lowercased()
+        for dash in ["\u{2010}", "\u{2011}", "\u{2012}", "\u{2013}", "\u{2014}", "\u{2015}", "\u{2212}", "\u{FE63}", "\u{FF0D}"] {
+            text = text.replacingOccurrences(of: dash, with: "-")
+        }
+        // Spaces around "-" and "." inside the ID (line wraps, NBSP, zero-width).
+        text = text.replacingOccurrences(of: "[\u{200B}\u{200C}\u{200D}\u{2060}\u{FEFF}]", with: "", options: .regularExpression)
+        text = text.replacingOccurrences(of: #"\s*([-.])\s*"#, with: "$1", options: .regularExpression)
+        return text
     }
 
     /// `123-abc.apps.googleusercontent.com` → `com.googleusercontent.apps.123-abc`
