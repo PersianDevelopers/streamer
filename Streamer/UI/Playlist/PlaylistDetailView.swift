@@ -27,7 +27,7 @@ struct PlaylistDetailView: View {
                     player.play(track: track, in: playlist)
                 } label: {
                     TrackRow(track: track, isCurrent: isCurrent, isPlaying: isCurrent && player.isPlaying,
-                             isDownloaded: model.downloads.localURL(for: track.id) != nil)
+                             isDownloaded: model.downloads.isDownloaded(track.id))
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint("Plays this song")
@@ -40,6 +40,7 @@ struct PlaylistDetailView: View {
                     }
                 }
                 .contextMenu {
+                    PlaylistDownloadButton(playlist: playlist)
                     if player.currentTrack != nil {
                         Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") {
                             player.playNext(track)
@@ -77,9 +78,19 @@ struct PlaylistDetailView: View {
                 Text(playlist.name)
                     .font(.title2.bold())
                     .multilineTextAlignment(.center)
-                Text(summary(playlist))
+                if let progress = model.downloads.progress(for: playlist) {
+                    VStack(spacing: 6) {
+                        Text("Downloading \(progress.done) of \(progress.total)")
+                        ProgressView(value: Double(progress.done), total: Double(max(progress.total, 1)))
+                            .frame(width: 160)
+                    }
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
+                } else {
+                    Text(summary(playlist))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
             }
             HStack(spacing: 12) {
                 Button {

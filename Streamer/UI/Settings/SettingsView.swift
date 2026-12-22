@@ -158,7 +158,19 @@ private struct APIKeySettingsView: View {
     }
 }
 
-/// Download size and "Remove All Downloads". Filled in by Task 14.
+/// Download size and "Remove All Downloads".
 struct DownloadsSettingsRows: View {
-    var body: some View { EmptyView() }
+    @Environment(AppModel.self) private var model
+    @State private var confirmRemoveAll = false
+
+    var body: some View {
+        let bytes = model.downloads.totalBytes()
+        LabeledContent("Downloads", value: ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))
+        Button("Remove All Downloads", role: .destructive) { confirmRemoveAll = true }
+            .disabled(bytes == 0)
+            .confirmationDialog("Remove all downloaded songs? They'll stream from Google Drive again.",
+                                isPresented: $confirmRemoveAll, titleVisibility: .visible) {
+                Button("Remove All Downloads", role: .destructive) { model.downloads.removeAll() }
+            }
+    }
 }

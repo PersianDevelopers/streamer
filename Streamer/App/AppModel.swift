@@ -51,7 +51,14 @@ final class AppModel {
         #endif
         let apiKey = APIKeyStore(store: keychain)
 
-        let downloads = DownloadManager()
+        let downloads = DownloadManager(
+            directory: Self.downloadsDirectory,
+            request: { track in
+                var request = URLRequest(url: DriveURLs.media(fileID: track.id, apiKey: apiKey.current()))
+                DriveURLs.headers(bundleID: appBundleID).forEach { request.setValue($1, forHTTPHeaderField: $0) }
+                return request
+            },
+            fetch: Self.downloadToTemporaryFile)
         let artwork = ArtworkCache(directory: Self.artworkDirectory)
 
         let resolver = TrackURLResolver(apiKey: { apiKey.current() }, bundleID: appBundleID,
@@ -152,6 +159,23 @@ final class AppModel {
         if let image { player.setArtwork(image) }
     }
 
+    /// Downloads one file and moves it out of URLSession's temp location at once.
+    nonisolated private static func downloadToTemporaryFile(_ request: URLRequest) async throws -> URL {
+        let (url, response) = try await URLSession.shared.download(for: request)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            try? FileManager.default.removeItem(at: url)
+            throw DriveError.http((response as? HTTPURLResponse)?.statusCode ?? 0)
+        }
+        let kept = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.moveItem(at: url, to: kept)
+        return kept
+    }
+
+    private static var downloadsDirectory: URL {
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return support.appendingPathComponent("Downloads", isDirectory: true)
+    }
+
     private static var artworkDirectory: URL {
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
         return caches.appendingPathComponent("Artwork", isDirectory: true)
@@ -169,9 +193,4 @@ enum Appearance: String, CaseIterable {
 
 enum AppTab: Hashable {
     case library, settings, search
-}
-
-/// Temporary until Task 14: nothing is downloaded yet.
-final class DownloadManager {
-    func localURL(for trackID: String) -> URL? { nil }
 }

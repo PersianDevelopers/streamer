@@ -37,11 +37,31 @@ struct PlaylistCard: View {
     }
 }
 
-/// "Download" / "Remove Download" menu item. Filled in by Task 14.
+/// "Download" / "Remove Download" menu item for a playlist.
 struct PlaylistDownloadButton: View {
     let playlist: Playlist
+    @Environment(AppModel.self) private var model
 
     var body: some View {
-        EmptyView()
+        let downloads = model.downloads
+        if downloads.progress(for: playlist) != nil {
+            Button("Stop Download", systemImage: "stop.circle", role: .destructive) {
+                downloads.remove(playlist)
+            }
+        } else if playlist.tracks.contains(where: { downloads.isDownloaded($0.id) }) {
+            Button("Remove Download", systemImage: "trash", role: .destructive) {
+                downloads.remove(playlist)
+            }
+            if !downloads.isFullyDownloaded(playlist) {
+                Button("Download Remaining", systemImage: "arrow.down.circle") {
+                    downloads.download(playlist)
+                }
+            }
+        } else {
+            Button("Download", systemImage: "arrow.down.circle") {
+                downloads.download(playlist)
+            }
+            .disabled(playlist.tracks.isEmpty)
+        }
     }
 }
