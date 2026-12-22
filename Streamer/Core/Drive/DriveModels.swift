@@ -27,6 +27,8 @@ enum DriveError: Error, Equatable {
     case invalidAPIKey
     case folderNotAccessible
     case rateLimited
+    /// Google's "Sorry…" anti-automation page, or a file's download quota.
+    case temporarilyBlocked
     case network
     case http(Int)
     case decoding
@@ -39,6 +41,8 @@ enum DriveError: Error, Equatable {
             return "Can't open this folder. Make sure it's shared as 'Anyone with the link'."
         case .rateLimited:
             return "Google Drive is busy. Try again in a minute."
+        case .temporarilyBlocked:
+            return "Google is limiting downloads from your network right now. Try again in a little while."
         case .network:
             return "You're offline. Check your connection and try again."
         case .http, .decoding:

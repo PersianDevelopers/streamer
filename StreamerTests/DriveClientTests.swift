@@ -80,3 +80,42 @@ struct DriveClientTests {
         #expect(!DriveFile(id: "2", name: "cover.jpg", mimeType: "image/jpeg", size: nil, modifiedTime: nil).isAudio)
     }
 }
+struct DriveMediaProbeTests {
+    private func probe(_ status: Int, _ body: String) async -> DriveError? {
+        let http = FakeHTTPClient([(status, body)])
+        return await DriveClient(apiKey: "K", bundleID: "b", http: http, sleep: { _ in })
+            .probeMedia(fileID: "F")
+    }
+
+    @Test func playableFileHasNoProblem() async {
+        #expect(await probe(206, "ID") == nil)
+    }
+
+    @Test func googleSorryPageMeansTemporarilyBlocked() async {
+        #expect(await probe(403, "<html><head><title>Sorry...</title></head></html>") == .temporarilyBlocked)
+    }
+
+    @Test func downloadQuotaMeansTemporarilyBlocked() async {
+        let body = #"{"error":{"errors":[{"reason":"downloadQuotaExceeded"}],"code":403}}"#
+        #expect(await probe(403, body) == .temporarilyBlocked)
+    }
+
+    @Test func invalidKeyIsReported() async {
+        #expect(await probe(400, #"{"error":{"message":"API key not valid."}}"#) == .invalidAPIKey)
+    }
+
+    @Test func probeAsksForTwoBytesOnly() async {
+        let http = FakeHTTPClient([(206, "ID")])
+        _ = await DriveClient(apiKey: "K", bundleID: "b", http: http, sleep: { _ in }).probeMedia(fileID: "F")
+        #expect(http.requests[0].value(forHTTPHeaderField: "Range") == "bytes=0-1")
+        #expect(http.requests[0].url!.query!.contains("alt=media"))
+    }
+
+    @Test func listingBlockedBySorryPageIsReported() async {
+        let http = FakeHTTPClient([(403, "<html><title>Sorry...</title></html>")])
+        await #expect(throws: DriveError.temporarilyBlocked) {
+            _ = try await DriveClient(apiKey: "K", bundleID: "b", http: http, sleep: { _ in })
+                .children(of: "F", resourceKey: nil)
+        }
+    }
+}

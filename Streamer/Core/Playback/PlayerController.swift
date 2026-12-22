@@ -34,6 +34,15 @@ final class PlayerController: NSObject {
     private weak var activeItem: AVPlayerItem?
     private var sessionActivated = false
 
+    /// Finds out why a track failed to stream (one tiny Drive request).
+    var diagnoseFailure: (@Sendable (Track) async -> DriveError?)?
+
+    /// The asset already loading for a queued track, so metadata reads reuse
+    /// its downloads instead of opening the file a second time.
+    func asset(for trackID: String) -> AVURLAsset? {
+        currentItem(withTrackID: trackID)?.asset as? AVURLAsset
+    }
+
     init(resolver: TrackURLResolver,
          session: AudioSessionManager? = nil,
          nowPlaying: NowPlayingCenter? = nil) {
@@ -341,10 +350,26 @@ final class PlayerController: NSObject {
     /// interrupts the song that is playing.
     private func handleFailure(of item: AVPlayerItem, track: Track) {
         // Both the status KVO and the notification can report one failure.
-        guard itemIDs[ObjectIdentifier(item)] != nil else { return }
-        let isCurrent = item === player.currentItem
+        let id = ObjectIdentifier(item)
+        guard itemIDs[id] != nil, !diagnosing.contains(id) else { return }
+        guard let diagnoseFailure else {
+            apply(skipPolicy.onFailure(trackID: track.id), to: item, track: track, cause: nil)
+            return
+        }
+        diagnosing.insert(id)
+        Task {
+            let cause = await diagnoseFailure(track)
+            diagnosing.remove(id)
+            guard itemIDs[id] != nil else { return }   // removed while we asked
+            apply(skipPolicy.onFailure(trackID: track.id, cause: cause), to: item, track: track, cause: cause)
+        }
+    }
 
-        switch skipPolicy.onFailure(trackID: track.id) {
+    private var diagnosing: Set<ObjectIdentifier> = []
+
+    private func apply(_ decision: SkipPolicy.Decision, to item: AVPlayerItem, track: Track, cause: DriveError?) {
+        let isCurrent = item === player.currentItem
+        switch decision {
         case .retry:
             // A fresh item in the same place; the key is re-read, so a just-fixed key works.
             let fresh = appendItem(for: track, after: item)
@@ -357,7 +382,7 @@ final class PlayerController: NSObject {
             bannerMessage = "Couldn't play \"\(track.title)\". Skipping."
             next()
         case .stop:
-            bannerMessage = "Playback stopped: several songs couldn't be loaded."
+            bannerMessage = cause?.userMessage ?? "Playback stopped: several songs couldn't be loaded."
             remove(item)
             guard isCurrent else { return }
             isPlaying = false

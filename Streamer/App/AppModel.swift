@@ -82,6 +82,11 @@ final class AppModel {
         self.resolver = resolver
         self.appearance = Appearance(rawValue: UserDefaults.standard.string(forKey: "appearance") ?? "") ?? .system
 
+        player.diagnoseFailure = { track in
+            guard !track.id.hasPrefix("demo-") else { return nil }
+            return await drive.probeMedia(fileID: track.id)
+        }
+
         // Wired last so the closure can reference the (now initialized) self.
         player.onTrackChange = { [weak self] track in
             guard let self else { return }
@@ -168,7 +173,10 @@ final class AppModel {
         var track = track
         // A failed read (offline, Drive refused) leaves the track unloaded so
         // the next play tries again.
-        guard let metadata = await metadataLoader.load(asset: resolver.makeAsset(for: track)) else { return }
+        // Reuse the asset the player is already streaming, so reading tags
+        // doesn't download the start of the file a second time.
+        let asset = player.asset(for: track.id) ?? resolver.makeAsset(for: track)
+        guard let metadata = await metadataLoader.load(asset: asset) else { return }
         do {
             if let title = metadata.title?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty {
                 track.title = title

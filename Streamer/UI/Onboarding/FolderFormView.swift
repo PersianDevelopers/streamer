@@ -45,7 +45,7 @@ struct FolderFormView: View {
                     if let pasted = items.first { text = pasted }
                 }
             } footer: {
-                Text("Share the folder in Google Drive as \"Anyone with the link\", then paste its link here.")
+                Text("Songs in this folder, and folders of songs inside it, appear in Streamer.")
             }
 
             if let errorMessage {
@@ -56,6 +56,20 @@ struct FolderFormView: View {
                         Button("Change API Key", action: changeKeyAction)
                     }
                 }
+            }
+
+            Section {
+                step(1, "Open Google Drive", "Use the Drive app or drive.google.com and find the folder with your music.")
+                step(2, "Share the folder", "Tap ⋯ next to the folder, then Share › Manage Access. On a computer, right-click it and choose Share.")
+                step(3, "Allow anyone with the link", "Under General Access, choose \u{201C}Anyone with the link\u{201D} as Viewer.")
+                step(4, "Copy the link", "Tap Copy Link, then come back and tap Paste above.")
+                Link(destination: URL(string: "https://drive.google.com")!) {
+                    Label("Open Google Drive", systemImage: "arrow.up.forward.app")
+                }
+            } header: {
+                Text("How to Get the Link")
+            } footer: {
+                Text("Anyone with the link can listen to these songs, but can't change or delete them.")
             }
         }
         .textInputAutocapitalization(.never)
@@ -72,6 +86,22 @@ struct FolderFormView: View {
                 .background(.bar)
         }
         .sensoryFeedback(.success, trigger: didConnect)
+    }
+
+    private func step(_ number: Int, _ title: String, _ detail: String) -> some View {
+        Label {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                Text(detail)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+        } icon: {
+            Image(systemName: "\(number).circle.fill")
+                .foregroundStyle(.tint)
+                .font(.title3)
+        }
+        .accessibilityElement(children: .combine)
     }
 
     private func connect() {

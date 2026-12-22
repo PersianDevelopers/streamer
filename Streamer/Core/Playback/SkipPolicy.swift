@@ -11,6 +11,17 @@ struct SkipPolicy {
     private(set) var consecutiveFailures = 0
     private(set) var retried: Set<String> = []
 
+    /// Failures every song would hit (Google block, bad key, offline) stop at
+    /// once: skipping would only fail again and, for a block, prolong it.
+    mutating func onFailure(trackID: String, cause: DriveError?) -> Decision {
+        switch cause {
+        case .temporarilyBlocked, .invalidAPIKey, .network, .rateLimited:
+            return .stop
+        default:
+            return onFailure(trackID: trackID)
+        }
+    }
+
     mutating func onFailure(trackID: String) -> Decision {
         if !retried.contains(trackID) {
             retried.insert(trackID)

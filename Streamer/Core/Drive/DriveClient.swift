@@ -121,9 +121,32 @@ struct DriveClient: DriveFetching {
         throw DriveError.rateLimited
     }
 
+    /// Asks Drive for the first 2 bytes of a file to learn why streaming it
+    /// failed. Returns nil when the file is downloadable right now.
+    func probeMedia(fileID: String) async -> DriveError? {
+        let key: String
+        do { key = try currentKey() } catch { return .invalidAPIKey }
+        var request = URLRequest(url: DriveURLs.media(fileID: fileID, apiKey: key))
+        request.setValue("bytes=0-1", forHTTPHeaderField: "Range")
+        request.setValue(bundleID, forHTTPHeaderField: "X-Ios-Bundle-Identifier")
+        do {
+            let (data, response) = try await http.send(request)
+            return map(status: response.statusCode, body: data)
+        } catch let error as DriveError {
+            return error
+        } catch {
+            return .network
+        }
+    }
+
     private func map(status: Int, body: Data) -> DriveError? {
         let text = String(decoding: body, as: UTF8.self)
         let lowered = text.lowercased()
+        // Google's anti-automation page is HTML titled "Sorry...".
+        if status == 403 || status == 429,
+           lowered.contains("<html") && lowered.contains("sorry") {
+            return .temporarilyBlocked
+        }
 
         switch status {
         case 200..<300:
@@ -135,6 +158,9 @@ struct DriveClient: DriveFetching {
             if lowered.contains("keyinvalid") || lowered.contains("iprefererblocked")
                 || (lowered.contains("forbidden") && lowered.contains("api key")) {
                 return .invalidAPIKey
+            }
+            if lowered.contains("downloadquotaexceeded") {
+                return .temporarilyBlocked
             }
             if lowered.contains("userratelimitexceeded") || lowered.contains("ratelimitexceeded") {
                 return .rateLimited

@@ -35,3 +35,18 @@ struct SkipPolicyTests {
         #expect(policy.onFailure(trackID: "a") == .skip)
     }
 }
+struct SkipPolicyBlockTests {
+    /// Skipping through the playlist during a Google block only makes it worse.
+    @Test func blockedDownloadsStopInsteadOfSkipping() {
+        var policy = SkipPolicy()
+        #expect(policy.onFailure(trackID: "a", cause: .temporarilyBlocked) == .stop)
+        #expect(policy.onFailure(trackID: "b", cause: .invalidAPIKey) == .stop)
+        #expect(policy.onFailure(trackID: "c", cause: .network) == .stop)
+    }
+
+    @Test func unknownCauseKeepsRetryThenSkip() {
+        var policy = SkipPolicy()
+        #expect(policy.onFailure(trackID: "a", cause: nil) == .retry)
+        #expect(policy.onFailure(trackID: "a", cause: nil) == .skip)
+    }
+}
